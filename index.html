@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onslaught — Protect the Base</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-mark">◆</span>
+        <div>
+          <h1>ONSLAUGHT</h1>
+          <p class="subtitle">Armored combat · protect the base</p>
+        </div>
+      </div>
+      <div class="hud" id="hud">
+        <div class="stat"><span class="label">SCORE</span><span class="value accent" id="stat-score">0</span></div>
+        <div class="stat"><span class="label">STAGE</span><span class="value" id="stat-stage">1</span></div>
+        <div class="stat"><span class="label">ENEMY</span><span class="value danger" id="stat-enemies">20</span></div>
+        <div class="stat"><span class="label">LIVES</span><span class="value" id="stat-lives">P1:3</span></div>
+        <div class="stat"><span class="label">CREW</span><span class="value" id="stat-players">1</span></div>
+      </div>
+      <div id="net-badge" class="net-badge">OFFLINE</div>
+    </header>
+
+    <main class="layout">
+      <section class="stage">
+        <canvas id="game" width="832" height="832"></canvas>
+
+        <!-- Main menu -->
+        <div class="overlay" id="menu-screen">
+          <div class="panel wide menu-scroll">
+            <p class="eyebrow">ARMORED OPS</p>
+            <h2>ONSLAUGHT</h2>
+            <p class="tagline">
+              Protect the HQ. Destroy all enemy armor. Grab power-ups.
+              Classic base-defense tank combat with modern high-res graphics
+              and co-op for up to <strong>4 players</strong>.
+            </p>
+
+            <div class="menu-grid">
+              <div class="menu-block">
+                <h3>Deploy</h3>
+                <button type="button" class="btn primary" id="btn-solo">SOLO CAMPAIGN</button>
+                <button type="button" class="btn" id="btn-local2">2 PLAYER (SAME KEYBOARD)</button>
+                <div class="field">
+                  <label>Callsign</label>
+                  <input id="player-name" type="text" maxlength="16" placeholder="Commander" value="Commander" />
+                </div>
+              </div>
+
+              <div class="menu-block">
+                <h3>Online Co-op</h3>
+                <div class="field">
+                  <label>Server WebSocket</label>
+                  <input id="ws-url" type="text" spellcheck="false" />
+                </div>
+                <button type="button" class="btn primary" id="btn-host">HOST ROOM</button>
+                <div class="join-row">
+                  <input id="join-code" type="text" maxlength="6" placeholder="CODE" class="code" />
+                  <button type="button" class="btn" id="btn-join">JOIN</button>
+                </div>
+                <p class="hint">Run <code>python3 server/server.py</code> (port <code>9876</code>) then host or join.</p>
+              </div>
+            </div>
+
+            <!-- Customizable controls -->
+            <div class="controls-config">
+              <div class="controls-head">
+                <h3>Controls</h3>
+                <button type="button" class="btn tiny ghost" id="btn-reset-keys">RESET DEFAULTS</button>
+              </div>
+              <p class="hint controls-hint" id="rebind-hint">Click a key, then press a new key. Esc cancels.</p>
+              <div class="bind-grid" id="bind-grid-p1">
+                <!-- filled by JS -->
+              </div>
+              <h4 class="bind-subtitle">Player 2 <span class="muted">(local 2-player)</span></h4>
+              <div class="bind-grid" id="bind-grid-p2"></div>
+              <p class="hint" style="margin-top:10px">
+                <strong>2P defaults:</strong>
+                P1 = <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Space</kbd>/<kbd>F</kbd>
+                · P2 = arrows + <kbd>Enter</kbd>/<kbd>Shift</kbd>
+              </p>
+            </div>
+
+            <ul class="controls tips">
+              <li>Objective: defend the golden HQ, clear enemies each stage</li>
+              <li>Power-ups: star, helmet, clock, shovel, grenade, extra life</li>
+              <li>★ Stars: faster shells → dual shot → steel-breaker (tank grows each rank)</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Lobby -->
+        <div class="overlay hidden" id="lobby-screen">
+          <div class="panel">
+            <p class="eyebrow">BRIEFING ROOM</p>
+            <h2>ROOM <span id="room-code">----</span></h2>
+            <p class="tagline" id="lobby-status">Waiting…</p>
+            <ul class="lobby-list" id="lobby-list"></ul>
+            <button type="button" class="btn primary" id="btn-start-mp">START MISSION</button>
+            <button type="button" class="btn ghost" id="btn-leave-lobby">LEAVE</button>
+          </div>
+        </div>
+
+        <!-- Pause -->
+        <div class="overlay hidden" id="pause-screen">
+          <div class="panel compact">
+            <h2>PAUSED</h2>
+            <button type="button" class="btn primary" id="btn-resume">RESUME</button>
+            <button type="button" class="btn ghost" id="btn-menu">BACK TO HOME</button>
+          </div>
+        </div>
+
+        <!-- Game over -->
+        <div class="overlay hidden" id="gameover-screen">
+          <div class="panel">
+            <p class="eyebrow">TRANSMISSION</p>
+            <h2 id="end-title">MISSION FAILED</h2>
+            <p class="tagline" id="end-sub">The base was destroyed.</p>
+            <button type="button" class="btn primary" id="btn-again">REDEPLOY</button>
+            <button type="button" class="btn ghost" id="btn-home">BACK TO HOME</button>
+          </div>
+        </div>
+
+        <!-- Online multiplayer chat -->
+        <div id="chat-panel" class="chat-panel hidden">
+          <div class="chat-header">
+            <span>COMMS</span>
+            <button type="button" class="chat-toggle" id="btn-chat-toggle" title="Minimize">−</button>
+          </div>
+          <div class="chat-body" id="chat-body">
+            <div class="chat-log" id="chat-log"></div>
+            <form class="chat-form" id="chat-form">
+              <input
+                type="text"
+                id="chat-input"
+                maxlength="120"
+                placeholder="Message team…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="submit" class="btn tiny primary" id="btn-chat-send">SEND</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <h3>Mission</h3>
+        <p>Enemy tanks stream from the north. They will shell your <strong>base</strong> and your crew. If the HQ falls, the mission fails.</p>
+        <h3>Terrain</h3>
+        <ul class="legend">
+          <li><span class="swatch brick"></span> Brick — destructible cover</li>
+          <li><span class="swatch steel"></span> Steel — needs 3★ firepower</li>
+          <li><span class="swatch water"></span> Water — impassable</li>
+          <li><span class="swatch trees"></span> Trees — conceal units</li>
+          <li><span class="swatch ice"></span> Ice — slippery</li>
+        </ul>
+        <h3>Power-ups</h3>
+        <ul class="legend compact">
+          <li>★ Star — upgrade gun</li>
+          <li>⛑ Helmet — shield</li>
+          <li>⏱ Clock — freeze enemies</li>
+          <li>⛏ Shovel — fortify base</li>
+          <li>💣 Grenade — clear field</li>
+          <li>❤ Life — extra tank</li>
+        </ul>
+        <p class="side-note">Flashing red enemies drop power-ups when destroyed.</p>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>Onslaught · armored combat · local &amp; online co-op</span>
+      <span>High-res canvas 832×832</span>
+    </footer>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
